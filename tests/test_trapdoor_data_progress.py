@@ -1,6 +1,7 @@
 import contextlib
 import io
 import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -51,6 +52,31 @@ class TrapDoorProgressTests(unittest.TestCase):
         self.assertIn("[train] 5,000/10,000 positions", output.getvalue())
         self.assertIn("ETA 0:10", output.getvalue())
         self.assertIn("INFO: Executing generate_training_data command", output.getvalue())
+
+    def test_validation_only_skips_train_and_uses_next_seed(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            engine = Path(temp_dir) / "engine.exe"
+            variants = Path(temp_dir) / "variants.ini"
+            output_dir = Path(temp_dir) / "output"
+            engine.touch()
+            variants.touch()
+            arguments = [
+                "generate_trapdoor_data.py",
+                "--engine", str(engine),
+                "--variants-ini", str(variants),
+                "--output-dir", str(output_dir),
+                "--train-count", "1000000",
+                "--validation-count", "100000",
+                "--seed", "50",
+                "--validation-only",
+            ]
+            with patch.object(sys, "argv", arguments):
+                with patch.object(generate_trapdoor_data, "generate_dataset") as generate:
+                    generate_trapdoor_data.main()
+
+        self.assertEqual(generate.call_count, 1)
+        self.assertEqual(generate.call_args.args[3:5], ("validation", 100000))
+        self.assertEqual(generate.call_args.args[7], 51)
 
 
 if __name__ == "__main__":

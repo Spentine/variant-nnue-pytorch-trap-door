@@ -101,7 +101,7 @@ def generate_dataset(
         (
             "generate_training_data set_recommended_uci_options "
             f"min_depth {depth_min} max_depth {depth_max} count {count} "
-            f"save_every {progress_every} progress_every {progress_every} random_multi_pv 4 "
+            f"progress_every {progress_every} random_multi_pv 4 "
             "random_multi_pv_diff 50 random_move_count 8 "
             "random_move_max_ply 24 write_min_ply 5 write_max_ply 400 "
             f"eval_limit 10000 seed {seed} output_file_name {stem}"
@@ -200,6 +200,11 @@ def main():
     )
     parser.add_argument("--threads", type=int, default=2, help="Engine threads (default: 2).")
     parser.add_argument("--seed", type=int, default=1, help="Training seed; validation uses seed + 1.")
+    parser.add_argument(
+        "--validation-only",
+        action="store_true",
+        help="Generate only the validation split, using seed + 1; useful when training data already exists.",
+    )
     args = parser.parse_args()
 
     engine = args.engine.resolve()
@@ -226,24 +231,25 @@ def main():
 
     progress = {
         "offset": 0,
-        "total": args.train_count + args.validation_count,
+        "total": args.validation_count if args.validation_only else args.train_count + args.validation_count,
         "started_at": time.monotonic(),
     }
-    generate_dataset(
-        engine,
-        variants_ini,
-        output_dir,
-        "train",
-        args.train_count,
-        depth_min,
-        depth_max,
-        args.seed,
-        args.threads,
-        args.progress_every,
-        runtime_dir,
-        progress,
-    )
-    progress["offset"] = args.train_count
+    if not args.validation_only:
+        generate_dataset(
+            engine,
+            variants_ini,
+            output_dir,
+            "train",
+            args.train_count,
+            depth_min,
+            depth_max,
+            args.seed,
+            args.threads,
+            args.progress_every,
+            runtime_dir,
+            progress,
+        )
+        progress["offset"] = args.train_count
     generate_dataset(
         engine,
         variants_ini,

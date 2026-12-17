@@ -17,6 +17,8 @@ make -j2 ARCH=x86-64 COMP=mingw build
 
 After the engine build finishes, return to PowerShell for the following commands. Use Python 3.9 or newer. The helper loads the variant config into the generator, uses distinct seeds, writes separate `.bin` files, converts each file temporarily to count entries at or beyond ply 24, and stops if either dataset is empty or has no post-shrink samples. It streams progress during generation, reporting total positions, current throughput, elapsed time, and an approximate ETA. ETA is recalculated from recent engine throughput and may vary with system load.
 
+The helper sets only `progress_every`, so each split is written to one `.bin` file by default. The separate generator option `save_every` rotates output into numbered shards; the helper deliberately does not set it.
+
 For a quick pilot, use 100,000 training and 10,000 validation positions with `--depth 5` and verify available disk space and generation speed. For a more useful starting training set, the command below requests one million training and 100,000 validation positions and uses randomized depth 8-10 labels. The generator's live ETA helps estimate the data-generation time on your machine.
 
 ```powershell
@@ -36,6 +38,58 @@ python .\scripts\generate_trapdoor_data.py `
 ```
 
 Each progress line includes throughput, elapsed time, and ETA for both datasets combined. `--progress-every` must be a multiple of 5,000. The helper will refuse to overwrite existing `.bin` datasets. Choose a new output directory or move only the specific old output files before a deliberate rerun. Keep training and validation datasets separate.
+
+If training data already exists and only validation data needs generating, rerun the same command with `--validation-only`; it skips the train split and uses `seed + 1` for the validation filename. For example, with training seed 50:
+
+```powershell
+python .\scripts\generate_trapdoor_data.py `
+  --engine C:\GitHub\variant-nnue-tools-trap-door\src\stockfish.exe `
+  --engine-runtime-dir C:\msys64\ucrt64\bin `
+  --variants-ini C:\GitHub\variant-nnue-tools-trap-door\src\variants.ini `
+  --output-dir C:\nnue-data\trapdoor `
+  --train-count 1000000 `
+  --validation-count 100000 `
+  --min-depth 8 `
+  --max-depth 10 `
+  --progress-every 50000 `
+  --threads 2 `
+  --seed 50 `
+  --validation-only
+```
+
+### Combining older numbered shards
+
+If a previous run produced files such as `trapdoor-train-50.bin`, `trapdoor-train-50_1.bin`, and so on, concatenate them in numeric order into a new file before training. This PowerShell example preserves the original shard files:
+
+```powershell
+$base = 'C:\nnue-data\trapdoor\trapdoor-train-50'
+$baseFile = "$base.bin"
+$directory = Split-Path $baseFile
+$stem = [System.IO.Path]::GetFileNameWithoutExtension($baseFile)
+$shards = @(
+  Get-ChildItem -LiteralPath $directory -Filter "$stem`_*.bin" |
+    Where-Object { $_.BaseName -match ('^' + [regex]::Escape($stem) + '_\d+$') } |
+    Sort-Object { [int]([regex]::Match($_.BaseName, '_(\d+)$').Groups[1].Value) }
+)
+$parts = @(Get-Item -LiteralPath $baseFile) + $shards
+$merged = "$base-merged.bin"
+if (Test-Path -LiteralPath $merged) { throw "Refusing to overwrite $merged" }
+
+$destination = [System.IO.File]::Create($merged)
+try {
+  foreach ($part in $parts) {
+    if (($part.Length % 72) -ne 0) { throw "Incomplete packed record in $($part.FullName)" }
+    $source = [System.IO.File]::OpenRead($part.FullName)
+    try { $source.CopyTo($destination) } finally { $source.Dispose() }
+  }
+} finally {
+  $destination.Dispose()
+}
+if ((Get-Item -LiteralPath $merged).Length % 72 -ne 0) { throw 'Merged file has incomplete records.' }
+Get-Item -LiteralPath $merged | Select-Object FullName, Length
+```
+
+The packed records are 72 bytes each, so a one-million-position merged training file should be 72,000,000 bytes. Use the `-merged.bin` file as the single training-data argument to `train.py`.
 
 ## 3. Set up GPU training
 
