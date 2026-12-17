@@ -25,7 +25,7 @@ python .\scripts\generate_trapdoor_data.py `
   --engine C:\GitHub\variant-nnue-tools-trap-door\src\stockfish.exe `
   --engine-runtime-dir C:\msys64\ucrt64\bin `
   --variants-ini C:\GitHub\variant-nnue-tools-trap-door\src\variants.ini `
-  --output-dir C:\nnue-data\trapdoor`
+  --output-dir C:\nnue-data\trapdoor `
   --train-count 1000000 `
   --validation-count 100000 `
   --min-depth 8 `
