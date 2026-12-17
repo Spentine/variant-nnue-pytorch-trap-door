@@ -11,7 +11,21 @@ if not local_dllpath:
     print('Cannot find data_loader shared library.')
     sys.exit(1)
 dllpath = os.path.abspath(local_dllpath[0])
-dll = ctypes.cdll.LoadLibrary(dllpath)
+_dll_directory_handles = []
+if os.name == 'nt':
+    for directory in os.environ.get('MSYS2_RUNTIME_DIR', '').split(os.pathsep):
+        if directory:
+            _dll_directory_handles.append(os.add_dll_directory(directory))
+try:
+    dll = ctypes.cdll.LoadLibrary(dllpath)
+except OSError as exc:
+    if os.name == 'nt':
+        raise OSError(
+            'Could not load training_data_loader.dll or one of its dependencies. '
+            'Set MSYS2_RUNTIME_DIR to the MSYS2 compiler runtime directory, '
+            'for example C:\\msys64\\ucrt64\\bin.'
+        ) from exc
+    raise
 
 class SparseBatch(ctypes.Structure):
     _fields_ = [

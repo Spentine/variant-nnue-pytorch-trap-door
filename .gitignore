@@ -3,6 +3,7 @@ env/
 build/
 logs/
 venv*
+.venv*
 
 # Compiled data loader artifacts
 *.so

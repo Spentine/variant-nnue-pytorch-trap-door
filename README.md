@@ -2,6 +2,8 @@
 
 This is the chess variant NNUE training code for [Fairy-Stockfish](https://github.com/ianfab/Fairy-Stockfish). See the documentation in the [wiki](https://github.com/fairy-stockfish/variant-nnue-pytorch/wiki) for more details on the training process and [join our discord](https://discord.gg/FYUGgmCFB4) to ask questions. This project is derived from the [trainer for standard chess](https://github.com/glinscott/nnue-pytorch) used for official Stockfish.
 
+For the Trap Door workflow, including rule-matched data generation and analysis-engine checks, see [docs/trapdoor-training.md](docs/trapdoor-training.md).
+
 # Setup
 
 A [CUDA capable GPU](https://developer.nvidia.com/cuda-gpus) is strongly recommended.

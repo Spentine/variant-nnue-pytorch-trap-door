@@ -13,6 +13,8 @@ NUM_PT_VIRTUAL = variant.PIECES
 NUM_PLANES_REAL = NUM_SQ * NUM_PT_REAL + (NUM_PT_REAL - (NUM_KSQ != 1)) * variant.POCKETS
 NUM_PLANES_VIRTUAL = NUM_SQ * NUM_PT_VIRTUAL + (NUM_PT_REAL - (NUM_KSQ != 1)) * variant.POCKETS
 NUM_INPUTS = NUM_PLANES_REAL * NUM_KSQ
+TRAPDOOR_PHASE_INPUTS = 25
+TRAPDOOR_PHASE_HASH = 0x24D02425
 
 def orient(is_white_pov: bool, sq: int):
   return sq % variant.FILES + (variant.RANKS - 1 - (sq // variant.FILES)) * variant.FILES if not is_white_pov else sq
@@ -99,8 +101,37 @@ class FactorizedFeatures(FeatureBlock):
   def get_initial_psqt_features(self):
     return halfka_psqts() + [0] * NUM_PLANES_VIRTUAL
 
+class TrapDoorFactorizedFeatures(FeatureBlock):
+  def __init__(self):
+    self.base = FactorizedFeatures()
+    super(TrapDoorFactorizedFeatures, self).__init__(
+      'HalfKAv2TrapDoor^',
+      TRAPDOOR_PHASE_HASH,
+      OrderedDict([
+        ('HalfKAv2TrapDoor', self.base.num_real_features + TRAPDOOR_PHASE_INPUTS),
+        ('A', NUM_PLANES_VIRTUAL),
+      ]))
+
+  def get_active_features(self, board: chess.Board):
+    raise Exception('Not supported yet, use the C++ data loader for factorizer support during training')
+
+  def get_feature_factors(self, idx):
+    if idx < self.base.num_real_features:
+      factors = self.base.get_feature_factors(idx)
+      if len(factors) == 1:
+        return factors
+      return [factors[0], factors[1] + TRAPDOOR_PHASE_INPUTS]
+    if idx < self.num_real_features:
+      return [idx]
+    raise Exception('Feature must be real')
+
+  def get_initial_psqt_features(self):
+    base_psqt = self.base.get_initial_psqt_features()
+    split = self.base.num_real_features
+    return base_psqt[:split] + [0] * TRAPDOOR_PHASE_INPUTS + base_psqt[split:]
+
 '''
 This is used by the features module for discovery of feature blocks.
 '''
 def get_feature_block_clss():
-  return [Features, FactorizedFeatures]
+  return [Features, FactorizedFeatures, TrapDoorFactorizedFeatures]

@@ -307,6 +307,48 @@ struct HalfKAv2Factorized {
     }
 };
 
+struct HalfKAv2TrapDoorFactorized {
+    static constexpr int PHASE_INPUTS = 25;
+    static constexpr int PIECE_INPUTS = HalfKAv2::NUM_SQ * HalfKAv2::NUM_PT;
+    static constexpr int INPUTS = HalfKAv2::INPUTS + PHASE_INPUTS + PIECE_INPUTS;
+
+    static constexpr int MAX_PIECE_FEATURES = MAX_PIECES;
+    static constexpr int MAX_ACTIVE_FEATURES =
+      HalfKAv2::MAX_ACTIVE_FEATURES + MAX_PIECE_FEATURES + 1;
+
+    static std::pair<int, int> fill_features_sparse(
+      const TrainingDataEntry& e,
+      int* features,
+      float* values,
+      Color color)
+    {
+        const auto [start_j, offset] =
+          HalfKAv2::fill_features_sparse(e, features, values, color);
+
+        int j = start_j;
+        const int phase = std::min<int>(e.ply, PHASE_INPUTS - 1);
+        values[j] = 1.0f;
+        features[j] = offset + phase;
+        ++j;
+
+        auto& pos = e.pos;
+        const int factor_offset = offset + PHASE_INPUTS;
+        for (Square sq = Square::MIN; sq <= Square::MAX; ++sq)
+        {
+            auto p = pos.pieceAt(sq);
+            if (p == Piece::None)
+                continue;
+            auto p_idx = static_cast<int>(type_of(p)) * 2 + (color_of(p) != color);
+            values[j] = 1.0f;
+            features[j] =
+              factor_offset + (p_idx * HalfKAv2::NUM_SQ) + static_cast<int>(orient_flip(color, sq));
+            ++j;
+        }
+
+        return { j, INPUTS };
+    }
+};
+
 template <typename T, typename... Ts>
 struct FeatureSet
 {
@@ -664,6 +706,10 @@ extern "C" {
         else if (feature_set == "HalfKAv2^")
         {
             return new FeaturedBatchStream<FeatureSet<HalfKAv2Factorized>, SparseBatch>(concurrency, filename, batch_size, cyclic, skipPredicate);
+        }
+        else if (feature_set == "HalfKAv2TrapDoor^")
+        {
+            return new FeaturedBatchStream<FeatureSet<HalfKAv2TrapDoorFactorized>, SparseBatch>(concurrency, filename, batch_size, cyclic, skipPredicate);
         }
         fprintf(stderr, "Unknown feature_set %s\n", feature_set_c);
         return nullptr;
